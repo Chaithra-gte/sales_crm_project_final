@@ -1,0 +1,706 @@
+{% extends "base.html" %}
+
+{% block header_title %}{{ lead.first_name }} {{ lead.last_name }}{% endblock %}
+
+{% block header_actions %}
+<a href="/leads"
+    class="px-3 py-1.5 bg-white border border-slate-200 text-slate-600 text-xs font-bold rounded-lg hover:bg-slate-50 transition-all">←
+    Leads</a>
+{% if lead.status != 'Converted' %}
+<button onclick="openConvertModal({{ lead.id }}, '{{ lead.first_name }} {{ lead.last_name }}')"
+    class="px-4 py-1.5 bg-emerald-600 text-white text-xs font-bold rounded-lg hover:bg-emerald-700 shadow-md shadow-emerald-500/30 transition-all">
+    Convert to Deal
+</button>
+{% endif %}
+<button id="open-email-modal-btn"
+    class="px-4 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg hover:bg-indigo-700 shadow-md shadow-indigo-500/30 transition-all flex items-center gap-1.5">
+    <i class="fas fa-envelope"></i> Send Email
+</button>
+<button onclick="document.getElementById('editLeadModal').classList.remove('hidden')"
+    class="px-4 py-1.5 bg-blue-600 text-white text-xs font-bold rounded-lg hover:bg-blue-700 shadow-md shadow-blue-500/30 transition-all">Edit
+    Profile</button>
+{% endblock %}
+
+{% block content %}
+<div class="p-8 bg-slate-50/50 min-h-screen">
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <!-- Main Info Card -->
+        <div class="lg:col-span-2 space-y-8">
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="px-8 py-8 border-b border-slate-100 flex items-start justify-between">
+                    <div class="flex items-center">
+                        <div
+                            class="w-16 h-16 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-2xl flex items-center justify-center text-white text-2xl font-bold shadow-lg mr-6">
+                            {{ (lead.first_name or 'L')[0] }}{{ (lead.last_name or 'E')[0] }}
+                        </div>
+                        <div>
+                            <h2 class="text-2xl font-bold text-slate-800">{{ lead.salutation or '' }} {{ lead.first_name
+                                }} {{ lead.last_name }}</h2>
+                            <p class="text-slate-500 font-medium mt-1">{{ lead.title or 'Strategic Lead' }} at <span
+                                    class="text-blue-600 font-bold">{{ lead.company or 'Unspecified Corp' }}</span></p>
+                            <div class="mt-4 flex items-center space-x-4">
+                                <span
+                                    class="px-3 py-1 bg-slate-100 text-slate-600 text-[10px] font-bold rounded-full border border-slate-200 uppercase tracking-widest">{{
+                                    lead.source or 'Direct' }}</span>
+                                <span
+                                    class="px-3 py-1 {% if lead.status == 'Qualified' %}bg-emerald-50 text-emerald-700 border-emerald-100{% elif lead.status == 'New' %}bg-blue-50 text-blue-700 border-blue-100{% else %}bg-slate-50 text-slate-600 border-slate-200{% endif %} text-[10px] font-bold rounded-full border uppercase tracking-widest">{{
+                                    lead.status }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="px-8 py-8 grid grid-cols-2 gap-y-8">
+                    <div>
+                        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Email Address
+                        </p>
+                        <p class="text-sm font-semibold text-slate-800 flex items-center">
+                            <i class="fas fa-envelope mr-2 text-slate-300"></i> {{ lead.email }}
+                        </p>
+                    </div>
+                    <div>
+                        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Phone Number
+                        </p>
+                        <p class="text-sm font-semibold text-slate-800 flex items-center">
+                            <i class="fas fa-phone mr-2 text-slate-300"></i> {{ lead.phone }}
+                        </p>
+                    </div>
+                    <div class="cursor-pointer group/score" onclick="getLeadAIScore({{ lead.id }})">
+                        <p
+                            class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 group-hover/score:text-blue-500 transition-colors">
+                            Lead Scoring
+                            (AI) <i
+                                class="fas fa-redo ml-1 text-[8px] opacity-0 group-hover/score:opacity-100 transition-opacity"></i>
+                        </p>
+                        <div class="flex items-center mt-1">
+                            <span id="onpage-lead-score"
+                                class="text-xl font-bold text-slate-900 mr-3 group-hover/score:text-blue-600 transition-colors">{{
+                                lead.lead_score or 0 }}</span>
+                            <div class="flex-1 max-w-[120px] h-2 bg-slate-100 rounded-full overflow-hidden">
+                                <div id="onpage-lead-score-bar"
+                                    class="h-full transition-all duration-500 {% if (lead.lead_score or 0) > 70 %}bg-emerald-500{% elif (lead.lead_score or 0) >= 40 %}bg-amber-500{% else %}bg-slate-400{% endif %}"
+                                    style="width: {{ lead.lead_score or 0 }}%"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div>
+                        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Owner</p>
+                        <p class="text-sm font-semibold text-slate-800 flex items-center">
+                            <i class="fas fa-user-circle mr-2 text-slate-300"></i> {{ user.email }}
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- AI Summary Card (shown if exists) -->
+            <div id="ai-summary-card"
+                class="hidden bg-gradient-to-br from-indigo-50 to-violet-50 rounded-2xl border border-indigo-100 shadow-sm p-8 animate-in fade-in slide-in-from-top-4 duration-500">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-sm font-bold text-indigo-900 uppercase tracking-widest flex items-center">
+                        <i class="fas fa-sparkles mr-2 text-amber-500"></i> AI Executive Brief
+                    </h3>
+                    <span
+                        class="text-[9px] font-bold bg-white/50 text-indigo-600 px-2 py-0.5 rounded-full border border-indigo-100">GENERATED
+                        BY ZIA</span>
+                </div>
+                <div id="ai-summary-content" class="text-sm text-indigo-800 leading-relaxed italic">
+                    <!-- Loaded via JS -->
+                </div>
+            </div>
+
+            <!-- Email History -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-8">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-4 mb-6">
+                    <h3 class="text-sm font-bold text-slate-800 uppercase tracking-widest">
+                        <i class="fas fa-envelope mr-2 text-indigo-400"></i>Email History
+                    </h3>
+                    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ email_logs | length
+                        }} sent</span>
+                </div>
+                {% if email_logs %}
+                <div class="space-y-3">
+                    {% for log in email_logs %}
+                    <div class="flex items-start gap-3 p-3 rounded-xl bg-slate-50 border border-slate-100">
+                        <div
+                            class="w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0
+                            {% if log.status == 'sent' %}bg-indigo-100 text-indigo-600{% else %}bg-red-100 text-red-500{% endif %}">
+                            <i
+                                class="fas {% if log.status == 'sent' %}fa-check{% else %}fa-times{% endif %} text-[10px]"></i>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <p class="text-xs font-bold text-slate-800 truncate">{{ log.subject }}</p>
+                            <p class="text-[11px] text-slate-400 mt-0.5">To: {{ log.to_email }}</p>
+                        </div>
+                        <div class="text-right flex-shrink-0">
+                            <span
+                                class="inline-block px-2 py-0.5 rounded-full text-[9px] font-bold uppercase
+                                {% if log.status == 'sent' %}bg-indigo-50 text-indigo-700{% else %}bg-red-50 text-red-700{% endif %}">
+                                {{ log.status }}
+                            </span>
+                            <p class="text-[10px] text-slate-400 mt-0.5">{{ log.created_at.strftime('%d %b, %H:%M') if
+                                log.created_at else '' }}</p>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="flex flex-col items-center py-8 text-center">
+                    <span class="text-3xl mb-2">📭</span>
+                    <p class="text-xs text-slate-400 italic">No emails sent to this lead yet.</p>
+                </div>
+                {% endif %}
+            </div>
+
+            <!-- Activity Timeline -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-8">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-4 mb-6">
+                    <h3 class="text-sm font-bold text-slate-800 uppercase tracking-widest">Interaction Timeline</h3>
+                    <a href="/activities"
+                        class="text-[10px] font-bold text-blue-600 hover:underline uppercase tracking-widest">View
+                        All</a>
+                </div>
+                {% set type_icon = {'Call': '📞', 'Email': '📧', 'Meeting': '📅', 'Task': '✅'} %}
+                {% if lead_activities %}
+                <div class="relative border-l-2 border-slate-100 ml-3 space-y-0">
+                    {% for a in lead_activities %}
+                    <div class="relative ml-6 mb-5 last:mb-0">
+                        <span class="absolute -left-[29px] top-2 w-3.5 h-3.5 rounded-full border-2 border-white shadow-sm
+                            {% if a.status == 'completed' %}bg-emerald-500{% else %}bg-amber-400{% endif %}">
+                        </span>
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <p class="text-xs font-bold text-slate-800">
+                                    {{ type_icon.get(a.activity_type, '📋') }} {{ a.title or a.activity_type }}
+                                </p>
+                                {% if a.description %}
+                                <p class="text-[11px] text-slate-500 mt-0.5">{{ a.description }}</p>
+                                {% endif %}
+                            </div>
+                            <div class="shrink-0 text-right">
+                                <span
+                                    class="text-[10px] font-bold px-2 py-0.5 rounded-full
+                                    {% if a.status == 'completed' %}bg-emerald-50 text-emerald-700{% else %}bg-amber-50 text-amber-700{% endif %}">
+                                    {% if a.status == 'completed' %}✓ Done{% else %}Pending{% endif %}
+                                </span>
+                                <p class="text-[10px] text-slate-400 mt-0.5">
+                                    {{ a.created_at.strftime('%d %b, %H:%M') if a.created_at else '' }}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="flex flex-col items-center py-8 text-center">
+                    <span class="text-3xl mb-2">📋</span>
+                    <p class="text-xs text-slate-400 italic">No activities logged for this lead yet.</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Sidebar Actions -->
+        <div class="space-y-8">
+            <div class="bg-gradient-to-br from-slate-800 to-slate-900 rounded-2xl p-8 text-white shadow-xl">
+                <h3 class="text-xs font-bold uppercase tracking-widest text-slate-400 mb-6 font-semibold">AI Assistant
+                </h3>
+                <div class="space-y-4">
+                    <button onclick="getLeadSummary({{ lead.id }})"
+                        class="w-full py-3 bg-white/10 hover:bg-white/20 border border-white/10 rounded-xl flex items-center px-4 transition-all group">
+                        <i class="fas fa-sparkles text-amber-400 mr-4 group-hover:scale-110 transition-transform"></i>
+                        <span class="text-xs font-bold">Generate AI Summary</span>
+                    </button>
+                    <button onclick="getLeadAIScore({{ lead.id }})"
+                        class="w-full py-3 bg-white/10 hover:bg-white/20 border border-white/10 rounded-xl flex items-center px-4 transition-all group">
+                        <i class="fas fa-brain text-blue-400 mr-4 group-hover:scale-110 transition-transform"></i>
+                        <span class="text-xs font-bold">Get AI Score</span>
+                    </button>
+                    <button onclick="draftAndOpenEmail({{ lead.id }})"
+                        class="w-full py-3 bg-white/10 hover:bg-white/20 border border-white/10 rounded-xl flex items-center px-4 transition-all group">
+                        <i class="fas fa-magic text-purple-400 mr-4 group-hover:scale-110 transition-transform"></i>
+                        <span class="text-xs font-bold">Draft Intel Email</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-8">
+                <h3 class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-6">Lead Health</h3>
+                <div
+                    class="flex items-center justify-center p-6 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+                    <div class="text-center">
+                        <i class="fas fa-bolt text-amber-500 text-3xl mb-3"></i>
+                        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Profile Match</p>
+                        <p class="text-xl font-bold text-slate-800 mt-1">84%</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ── Send Email Modal ───────────────────────────────────────────────────── -->
+<div id="email-modal" style="display:none; position:fixed; inset:0; z-index:9990;
+            align-items:center; justify-content:center; padding:1rem;
+            background:rgba(0,0,0,0.45);">
+    <div style="position:relative; background:#fff; border-radius:1rem;
+                border:1px solid #e2e8f0; box-shadow:0 20px 60px rgba(0,0,0,0.15);
+                width:100%; max-width:32rem;">
+
+        <!-- Header -->
+        <div style="display:flex; align-items:center; justify-content:space-between;
+                    padding:1rem 1.5rem; border-bottom:1px solid #f1f5f9;">
+            <h3 style="font-size:0.75rem; font-weight:700; color:#1e293b;
+                        text-transform:uppercase; letter-spacing:0.1em;">
+                <i class="fas fa-envelope mr-2 text-indigo-500"></i>Send Email
+            </h3>
+            <button type="button" id="email-modal-close"
+                style="color:#94a3b8; background:none; border:none; cursor:pointer; font-size:1rem;">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+
+        <!-- Status banner (hidden by default) -->
+        <div id="email-send-status" style="display:none; margin:0.75rem 1.5rem 0;
+             padding:0.5rem 0.75rem; border-radius:0.5rem; font-size:0.75rem; font-weight:600;"></div>
+
+        <!-- Form body -->
+        <div style="padding:1.25rem 1.5rem; display:flex; flex-direction:column; gap:1rem;">
+
+            <div>
+                <label style="display:block; font-size:0.65rem; font-weight:700;
+                              color:#94a3b8; text-transform:uppercase;
+                              letter-spacing:0.08em; margin-bottom:0.375rem;">To</label>
+                <input id="email-to" type="email" readonly value="{{ lead.email }}" style="width:100%; background:#f8fafc; border:1px solid #e2e8f0;
+                              border-radius:0.75rem; padding:0.5rem 0.875rem;
+                              font-size:0.875rem; color:#64748b; box-sizing:border-box;">
+            </div>
+
+            <div>
+                <label style="display:block; font-size:0.65rem; font-weight:700;
+                              color:#94a3b8; text-transform:uppercase;
+                              letter-spacing:0.08em; margin-bottom:0.375rem;">Subject</label>
+                <input id="email-subject" type="text" placeholder="Enter subject…" style="width:100%; background:#f8fafc; border:1px solid #e2e8f0;
+                              border-radius:0.75rem; padding:0.5rem 0.875rem;
+                              font-size:0.875rem; color:#1e293b; outline:none; box-sizing:border-box;">
+            </div>
+
+            <div>
+                <label style="display:block; font-size:0.65rem; font-weight:700;
+                              color:#94a3b8; text-transform:uppercase;
+                              letter-spacing:0.08em; margin-bottom:0.375rem;">Message</label>
+                <textarea id="email-body" rows="7" placeholder="Type your message…" style="width:100%; background:#f8fafc; border:1px solid #e2e8f0;
+                                 border-radius:0.75rem; padding:0.625rem 0.875rem;
+                                 font-size:0.875rem; color:#1e293b; outline:none;
+                                 resize:vertical; box-sizing:border-box;"></textarea>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div style="padding:1rem 1.5rem; border-top:1px solid #f1f5f9;
+                    display:flex; justify-content:flex-end; gap:0.75rem;">
+            <button type="button" id="email-modal-cancel" style="padding:0.5rem 1rem; font-size:0.75rem; font-weight:700;
+                           color:#475569; background:#fff; border:1px solid #e2e8f0;
+                           border-radius:0.75rem; cursor:pointer;">
+                Cancel
+            </button>
+            <button type="button" id="email-send-btn" style="padding:0.5rem 1.25rem; font-size:0.75rem; font-weight:700;
+                           color:#fff; background:#4f46e5; border:none;
+                           border-radius:0.75rem; cursor:pointer; display:flex; align-items:center; gap:0.4rem;">
+                <i class="fas fa-paper-plane"></i> Send Email
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Convert to Deal Modal -->
+<div id="convertModal"
+    class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm overflow-y-auto h-full w-full hidden z-50 transition-all flex items-center justify-center p-4">
+    <div class="relative w-full max-w-md animate-in zoom-in-95 duration-200">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+            <div class="px-6 py-5 border-b border-slate-100 bg-emerald-50/50">
+                <h3 class="text-xl font-bold text-slate-800">Finalize Opportunity</h3>
+                <p class="text-xs text-emerald-600 font-bold uppercase tracking-widest mt-1">Lead to Deal Conversion</p>
+            </div>
+
+            <form id="convertForm" action="/deals/convert/{{ lead.id }}" method="POST" class="p-6">
+                <p class="text-xs text-slate-500 mb-6 font-medium">Elevating <span id="convertLeadName"
+                        class="text-slate-900 font-bold">{{ lead.first_name }} {{ lead.last_name }}</span> to an active
+                    deal in your pipeline.</p>
+
+                <div class="space-y-4">
+                    <div>
+                        <label
+                            class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Opportunity
+                            Name</label>
+                        <input type="text" name="deal_name" id="deal_name"
+                            value="{{ lead.first_name }} {{ lead.last_name }} - Deal" required
+                            class="w-full bg-slate-50 border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none py-2.5 px-3 transition-all">
+                    </div>
+                    <div>
+                        <label
+                            class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Expected
+                            Revenue ($)</label>
+                        <div class="relative">
+                            <span class="absolute left-3 top-2.5 text-slate-400 text-sm">$</span>
+                            <input type="number" name="deal_amount" step="0.01" required value="0.00"
+                                class="w-full bg-slate-50 border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none py-2.5 pl-7 pr-3 transition-all">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 mt-8">
+                    <button type="button" onclick="document.getElementById('convertModal').classList.add('hidden')"
+                        class="py-2.5 bg-white hover:bg-slate-50 text-slate-600 font-bold rounded-xl border border-slate-200 transition-all text-sm">
+                        Keep as Lead
+                    </button>
+                    <button type="submit"
+                        class="py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-lg shadow-emerald-500/30 transition-all transform hover:-translate-y-0.5 text-sm">
+                        Create Deal
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- AI Lead Score Modal -->
+<div id="aiScoreModal"
+    class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm overflow-y-auto h-full w-full hidden z-50 transition-all flex items-center justify-center p-4">
+    <div class="relative w-full max-w-lg animate-in zoom-in-95 duration-200">
+        <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
+            <!-- Modal Header -->
+            <div class="px-8 py-6 bg-gradient-to-r from-indigo-600 to-violet-700 text-white relative overflow-hidden">
+                <div class="absolute top-0 right-0 p-8 opacity-10">
+                    <i class="fas fa-brain text-7xl"></i>
+                </div>
+                <div class="relative z-10">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-xl font-bold">AI Intelligence Report</h3>
+                        <button onclick="closeAIScoreModal()" class="text-white/60 hover:text-white transition-colors">
+                            <i class="fas fa-times text-lg"></i>
+                        </button>
+                    </div>
+                    <p class="text-indigo-100 text-xs font-semibold uppercase tracking-widest mt-1">Lead Analysis Result
+                    </p>
+                </div>
+            </div>
+
+            <!-- Modal Content -->
+            <div class="p-8">
+                <div class="flex items-center justify-center mb-8">
+                    <div class="relative">
+                        <svg class="w-32 h-32 transform -rotate-90">
+                            <circle cx="64" cy="64" r="58" stroke="currentColor" stroke-width="8" fill="transparent"
+                                class="text-slate-100" />
+                            <circle id="ai-score-circle" cx="64" cy="64" r="58" stroke="currentColor" stroke-width="8"
+                                fill="transparent" stroke-dasharray="364.4" stroke-dashoffset="364.4"
+                                class="text-indigo-600 transition-all duration-1000 ease-out" />
+                        </svg>
+                        <div class="absolute inset-0 flex flex-col items-center justify-center">
+                            <span id="ai-score-value" class="text-4xl font-black text-slate-800">0</span>
+                            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Score</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="space-y-6">
+                    <div>
+                        <h4
+                            class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 flex items-center">
+                            <i class="fas fa-quote-left mr-2 text-indigo-400"></i> Why Contact Them?
+                        </h4>
+                        <div class="bg-indigo-50/50 border border-indigo-100 rounded-2xl p-5">
+                            <p id="ai-score-reason" class="text-sm text-indigo-900 leading-relaxed italic font-medium">
+                                Analyzing historical interactions and market fit...
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-3 p-4 bg-amber-50 rounded-xl border border-amber-100">
+                        <div
+                            class="w-10 h-10 bg-amber-100 rounded-full flex items-center justify-center text-amber-600 shrink-0">
+                            <i class="fas fa-lightbulb"></i>
+                        </div>
+                        <p class="text-[11px] text-amber-800 font-medium italic">
+                            Pro-tip: This lead has high engagement. Mention their recent activity to increase conversion
+                            likelihood.
+                        </p>
+                    </div>
+                </div>
+
+                <button onclick="closeAIScoreModal()"
+                    class="w-full mt-8 py-3 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-2xl transition-all shadow-lg hover:shadow-xl transform hover:-translate-y-0.5">
+                    Got it, Thanks!
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function () {
+        'use strict';
+
+        // ── Email modal elements ───────────────────────────────────────────────
+        var emailModal = document.getElementById('email-modal');
+        var emailTo = document.getElementById('email-to');
+        var emailSubj = document.getElementById('email-subject');
+        var emailBody = document.getElementById('email-body');
+        var statusBanner = document.getElementById('email-send-status');
+        var sendBtn = document.getElementById('email-send-btn');
+
+        function openEmailModal() {
+            if (!emailModal) return;
+            statusBanner.style.display = 'none';
+            sendBtn.disabled = false;
+            sendBtn.innerHTML = '<i class="fas fa-paper-plane"></i> Send Email';
+            emailModal.style.display = 'flex';
+            emailSubj.focus();
+        }
+
+        function closeEmailModal() {
+            if (!emailModal) return;
+            emailModal.style.display = 'none';
+            emailSubj.value = '';
+            emailBody.value = '';
+            statusBanner.style.display = 'none';
+        }
+
+        document.getElementById('open-email-modal-btn')?.addEventListener('click', openEmailModal);
+        document.getElementById('email-modal-close')?.addEventListener('click', closeEmailModal);
+        document.getElementById('email-modal-cancel')?.addEventListener('click', closeEmailModal);
+
+        emailModal?.addEventListener('click', function (e) { if (e.target === emailModal) closeEmailModal(); });
+
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                if (emailModal && emailModal.style.display !== 'none') closeEmailModal();
+                if (!document.getElementById('aiScoreModal').classList.contains('hidden')) closeAIScoreModal();
+                if (!document.getElementById('convertModal').classList.contains('hidden')) document.getElementById('convertModal').classList.add('hidden');
+            }
+        });
+
+        // ── Send email via API ─────────────────────────────────────────────────
+        sendBtn?.addEventListener('click', async function () {
+            var to = emailTo.value.trim();
+            var subject = emailSubj.value.trim();
+            var body = emailBody.value.trim();
+
+            if (!subject || !body) {
+                showStatus('Subject and message are required.', false);
+                return;
+            }
+
+            sendBtn.disabled = true;
+            sendBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sending…';
+
+            try {
+                var res = await fetch('/api/send-email', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        to: to,
+                        subject: subject,
+                        body: body,
+                        related_type: 'lead',
+                        related_id: {{ lead.id }}
+                    })
+    });
+    var data = await res.json();
+    if (data.ok) {
+        showStatus('✓ ' + data.detail, true);
+        sendBtn.innerHTML = '<i class="fas fa-check"></i> Sent';
+        setTimeout(function () { closeEmailModal(); location.reload(); }, 1500);
+    } else {
+        showStatus(data.detail, false);
+        sendBtn.disabled = false;
+        sendBtn.innerHTML = '<i class="fas fa-paper-plane"></i> Send Email';
+    }
+            } catch (err) {
+        showStatus('Network error — please try again.', false);
+        sendBtn.disabled = false;
+        sendBtn.innerHTML = '<i class="fas fa-paper-plane"></i> Send Email';
+    }
+        });
+
+    function showStatus(msg, ok) {
+        if (!statusBanner) return;
+        statusBanner.textContent = msg;
+        statusBanner.style.display = 'block';
+        statusBanner.style.background = ok ? '#f0fdf4' : '#fef2f2';
+        statusBanner.style.color = ok ? '#166534' : '#991b1b';
+        statusBanner.style.border = '1px solid ' + (ok ? '#bbf7d0' : '#fecaca');
+    }
+
+    // ── Convert modal ─────────────────────────────────────────────────────
+    window.openConvertModal = function (leadId, name) {
+        document.getElementById('convertModal').classList.remove('hidden');
+    };
+
+    // ── AI lead summary ───────────────────────────────────────────────────
+    window.getLeadSummary = async function (leadId) {
+        const card = document.getElementById('ai-summary-card');
+        const content = document.getElementById('ai-summary-content');
+        if (!card || !content) return;
+
+        card.classList.remove('hidden');
+        content.innerHTML = '<div class="flex items-center gap-2"><i class="fas fa-circle-notch fa-spin"></i><span>Analyzing activity history...</span></div>';
+
+        try {
+            const res = await fetch('/leads/' + leadId + '/summary');
+            if (res.ok) {
+                const data = await res.json();
+                content.innerHTML = data.summary || "No summary available.";
+            } else {
+                content.innerHTML = '<span class="text-red-500">Failed to generate summary.</span>';
+            }
+        } catch (e) {
+            content.innerHTML = '<span class="text-red-500">Network error.</span>';
+        }
+    };
+
+    // ── AI lead score (Pure AI Modal) ───────────────────────────────────────────
+    window.closeAIScoreModal = function () {
+        const modal = document.getElementById('aiScoreModal');
+        if (modal) modal.classList.add('hidden');
+    };
+
+    window.getLeadAIScore = async function (leadId) {
+        const modal = document.getElementById('aiScoreModal');
+        const scoreVal = document.getElementById('ai-score-value');
+        const scoreCircle = document.getElementById('ai-score-circle');
+        const reasonText = document.getElementById('ai-score-reason');
+
+        if (!modal) return;
+
+        modal.classList.remove('hidden');
+        scoreVal.innerText = '...';
+        scoreCircle.style.strokeDashoffset = "364.4";
+        reasonText.innerText = "Analyzing interactions and generating intelligence points...";
+
+        try {
+            var res = await fetch('/leads/' + leadId + '/ai-score');
+            if (res.ok) {
+                var data = await res.json();
+                if (data.score !== null) {
+                    scoreVal.innerText = data.score;
+                    const offset = 364.4 - (364.4 * data.score / 100);
+                    scoreCircle.style.strokeDashoffset = offset;
+                    reasonText.innerText = data.reason || 'Lead shows potential based on verified activity.';
+
+                    // Synchronize on-page score
+                    const onPageScore = document.getElementById('onpage-lead-score');
+                    const onPageBar = document.getElementById('onpage-lead-score-bar');
+                    if (onPageScore) onPageScore.innerText = data.score;
+                    if (onPageBar) {
+                        onPageBar.style.width = data.score + '%';
+                        onPageBar.className = 'h-full transition-all duration-500 ' +
+                            (data.score > 70 ? 'bg-emerald-500' : (data.score > 40 ? 'bg-amber-500' : 'bg-slate-400'));
+                    }
+                } else {
+                    reasonText.innerHTML = '<span class="text-red-500">' + (data.reason || 'AI Service unavailable.') + '</span>';
+                }
+            } else {
+                reasonText.innerHTML = '<span class="text-red-500">Failed to connect to AI engine.</span>';
+            }
+        } catch (e) {
+            reasonText.innerHTML = '<span class="text-red-500">Network connection interrupted.</span>';
+        }
+    };
+
+    // ── AI draft → pre-fill email modal ───────────────────────────────────
+    window.draftAndOpenEmail = async function (leadId) {
+        if (!sendBtn || !emailModal) return;
+        sendBtn.disabled = true;
+        sendBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Drafting…';
+        emailModal.style.display = 'flex';
+        statusBanner.style.display = 'none';
+
+        try {
+            var res = await fetch('/ai/email/' + leadId);
+            if (res.ok) {
+                var data = await res.json();
+                var draft = data.draft || '';
+                var subjectMatch = draft.match(/^Subject:\s*(.+)/i);
+                if (subjectMatch) {
+                    emailSubj.value = subjectMatch[1].trim();
+                    emailBody.value = draft.replace(/^Subject:\s*.+/i, '').trim();
+                } else {
+                    emailSubj.value = 'Follow-up Re: ' + (document.title.split(' - ')[0] || 'CRM Lead');
+                    emailBody.value = draft.trim();
+                }
+            } else {
+                emailSubj.value = 'Follow-up from CRM';
+            }
+        } catch (e) {
+            emailSubj.value = 'Follow-up from CRM';
+        }
+
+        sendBtn.disabled = false;
+        sendBtn.innerHTML = '<i class="fas fa-paper-plane"></i> Send Email';
+        emailSubj.focus();
+    };
+
+    }());
+</script>
+
+<!-- Edit Lead Modal -->
+<div id="editLeadModal"
+    class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden">
+        <div class="px-6 py-5 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+            <h3 class="text-sm font-bold text-slate-800">Edit Lead Profile</h3>
+            <button onclick="document.getElementById('editLeadModal').classList.add('hidden')"
+                class="text-slate-400 hover:text-slate-600 p-2">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        <form action="/leads/{{ lead.id }}" method="POST" class="p-6 space-y-4">
+            <div class="grid grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">First Name *</label>
+                    <input type="text" name="first_name" value="{{ lead.first_name }}" required
+                        class="w-full bg-slate-50 border border-slate-200 rounded-lg text-sm px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Last Name *</label>
+                    <input type="text" name="last_name" value="{{ lead.last_name }}" required
+                        class="w-full bg-slate-200 border border-slate-200 rounded-lg text-sm px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+            </div>
+            <div>
+                <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Email *</label>
+                <input type="email" name="email" value="{{ lead.email }}" required
+                    class="w-full bg-slate-50 border border-slate-200 rounded-lg text-sm px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none">
+            </div>
+            <div class="grid grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Phone</label>
+                    <input type="text" name="phone" value="{{ lead.phone or '' }}"
+                        class="w-full bg-slate-50 border border-slate-200 rounded-lg text-sm px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Company</label>
+                    <input type="text" name="company" value="{{ lead.company or '' }}"
+                        class="w-full bg-slate-50 border border-slate-200 rounded-lg text-sm px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+            </div>
+            <div>
+                <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Title</label>
+                <input type="text" name="title" value="{{ lead.title or '' }}"
+                    class="w-full bg-slate-50 border border-slate-200 rounded-lg text-sm px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none">
+            </div>
+            <input type="hidden" name="status" value="{{ lead.status }}">
+            <input type="hidden" name="source" value="{{ lead.source }}">
+            <input type="hidden" name="rating" value="{{ lead.rating or 0 }}">
+            <div class="flex justify-end space-x-3 pt-2">
+                <button type="button" onclick="document.getElementById('editLeadModal').classList.add('hidden')"
+                    class="px-4 py-2 text-sm font-bold text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50">Cancel</button>
+                <button type="submit"
+                    class="px-5 py-2 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow">Save
+                    Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
